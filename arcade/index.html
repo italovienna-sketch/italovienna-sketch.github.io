@@ -254,43 +254,49 @@
 
         <div class="controls">
           <div class="now-box">
-            <div class="now-label mono">FAIXA ATIVA</div>
-            <div class="now-title" id="trackTitle">01 · Lo-Fi Industrial</div>
-            <div class="now-meta mono" id="trackMeta">88 BPM · Rhodes Warm + Boom-Bap Noturno</div>
+            <div class="now-label mono" id="audioStateLabel">AUDIO_ENGINE: PRONTO · CLIQUE EM TOCAR</div>
+            <div class="now-title" id="trackTitle">00 · Villain Boom-Bap (Tribute)</div>
+            <div class="now-meta mono" id="trackMeta">94 BPM · Beat Original Instrumental Sem Copyright (Vibe Hip-Hop Retrô)</div>
           </div>
 
           <div class="track-list">
             <button class="track-btn active" data-track="0">
+              <span><strong>00</strong> · Villain Boom-Bap (Homenagem MF-Style)</span>
+              <span class="mono" style="color:#fbbf24;">94 BPM</span>
+            </button>
+            <button class="track-btn" data-track="1">
               <span><strong>01</strong> · Lo-Fi Industrial (Chão de Fábrica)</span>
               <span class="mono" style="color:#34d399;">88 BPM</span>
             </button>
-            <button class="track-btn" data-track="1">
+            <button class="track-btn" data-track="2">
               <span><strong>02</strong> · Synthwave Lab (Neon 3D)</span>
               <span class="mono" style="color:#00d4ff;">118 BPM</span>
             </button>
-            <button class="track-btn" data-track="2">
+            <button class="track-btn" data-track="3">
               <span><strong>03</strong> · Chiptune 8-Bit (Boss Mode)</span>
-              <span class="mono" style="color:#fbbf24;">132 BPM</span>
+              <span class="mono" style="color:#f472b6;">132 BPM</span>
             </button>
           </div>
 
           <div class="transport">
-            <button class="btn primary" id="playBtn">▶ TOCAR MÚSICA</button>
+            <button class="btn primary" id="playBtn" style="font-size:13px;padding:9px 16px;">▶ TOCAR BEAT AGORA</button>
             <button class="btn amber" id="turboBtn">⚡ TURBO: OFF</button>
             <button class="btn" id="muteSfxBtn">🔊 SFX: ON</button>
           </div>
 
           <div class="vol-row mono">
             <span>VOL</span>
-            <input id="volSlider" type="range" min="0" max="1" step="0.02" value="0.52" />
-            <span id="volPct">52%</span>
+            <input id="volSlider" type="range" min="0" max="1" step="0.02" value="0.78" />
+            <span id="volPct">78%</span>
           </div>
         </div>
       </div>
 
       <div id="youtubePanel">
         <p style="font-size:12.5px;color:#cbd5e1;">
-          <strong>MF DOOM — Rapp Snitch Knishes (feat. Mr. Fantastik)</strong> via embed oficial do YouTube (ou cole qualquer outro link abaixo!):
+          <strong>MF DOOM — Rapp Snitch Knishes (feat. Mr. Fantastik)</strong> via embed oficial do YouTube.
+          <a href="https://www.youtube.com/watch?v=dERcdvcXuE0" target="_blank" rel="noopener" style="color:#00d4ff;">Abrir direto no YouTube ↗</a>
+          <span style="color:#94a3b8;">(se o player bloquear no navegador, a faixa 00 no Synth Live toca um beat original boom-bap inspirado!)</span>
         </p>
         <div class="yt-wrap">
           <iframe
@@ -492,9 +498,17 @@
     });
 
     // =========================================================================
-    // 1. WEB AUDIO SYNTH ENGINE + SFX
+    // 1. PUNCHY WEB AUDIO SYNTH ENGINE (Compressor + Hi-Hats + Villain Tribute!)
     // =========================================================================
     const TRACKS = [
+      {
+        name: "00 · Villain Boom-Bap (Tribute)", meta: "94 BPM · Beat Original Sem Copyright (Vibe Hip-Hop Retrô)", bpm: 94, mode: "boombap",
+        // Funky minor-jazzy tribute chord progression (Em9 - A13 - Am7 - B7alt feel, 100% original!)
+        chords: [[164.81,196,246.94,293.66],[146.83,185,220,261.63],[130.81,164.81,196,246.94],[123.47,155.56,185,220]],
+        // Original syncopated guitar-synth hook (16-step swung groove)
+        lead: [329.63,0,392.00,440.00,0,392.00,329.63,0,293.66,0,329.63,392.00,0,493.88,440.00,0],
+        bass: [82.41,0,0,82.41,98.00,0,73.42,0,65.41,0,0,65.41,61.74,0,73.42,0],
+      },
       {
         name: "01 · Lo-Fi Industrial", meta: "88 BPM · Rhodes Warm + Boom-Bap Noturno", bpm: 88, mode: "lofi",
         chords: [[220,261.63,329.63,392],[174.61,220,261.63,329.63],[196,246.94,293.66,349.23],[164.81,196,246.94,293.66]],
@@ -515,10 +529,11 @@
       }
     ];
 
-    let audioCtx = null, masterGain = null, analyser = null;
+    let audioCtx = null, masterGain = null, compNode = null, analyser = null, noiseBuf = null;
     let isPlaying = false, currentTrack = 0, step = 0, timerId = null, beatPulse = 0, sfxOn = true;
 
     const playBtn = document.getElementById("playBtn");
+    const audioStateLabel = document.getElementById("audioStateLabel");
     const boomboxWrap = document.getElementById("boomboxWrap");
     const volSlider = document.getElementById("volSlider");
     const volPct = document.getElementById("volPct");
@@ -527,100 +542,144 @@
 
     function ensureAudio() {
       if (!audioCtx) {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) { audioStateLabel.textContent = "AUDIO_ENGINE: NÃO SUPORTADO"; return false; }
+        audioCtx = new AC();
+        compNode = audioCtx.createDynamicsCompressor();
+        compNode.threshold.value = -16; compNode.knee.value = 18;
+        compNode.ratio.value = 6; compNode.attack.value = 0.005; compNode.release.value = 0.14;
         masterGain = audioCtx.createGain();
-        masterGain.gain.value = parseFloat(volSlider.value);
+        masterGain.gain.value = parseFloat(volSlider.value) * 1.15;
         analyser = audioCtx.createAnalyser();
         analyser.fftSize = 64;
-        masterGain.connect(analyser); analyser.connect(audioCtx.destination);
+        compNode.connect(masterGain);
+        masterGain.connect(analyser);
+        analyser.connect(audioCtx.destination);
+        // Reusable noise buffer for snare & hi-hat
+        const len = Math.floor(audioCtx.sampleRate * 0.15);
+        noiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+        const d = noiseBuf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       }
       if (audioCtx.state === "suspended") audioCtx.resume();
+      return true;
     }
-    function playNote(freq, dur, type = "triangle", gainAmt = 0.14, cutoff = 1800) {
+    function playNote(freq, dur, type = "triangle", gainAmt = 0.2, cutoff = 2200) {
       if (!audioCtx || !freq) return;
       const now = audioCtx.currentTime;
       const osc = audioCtx.createOscillator(), flt = audioCtx.createBiquadFilter(), g = audioCtx.createGain();
       osc.type = type; osc.frequency.setValueAtTime(freq, now);
       flt.type = "lowpass"; flt.frequency.setValueAtTime(cutoff, now);
       g.gain.setValueAtTime(0.0001, now);
-      g.gain.exponentialRampToValueAtTime(gainAmt, now + 0.015);
+      g.gain.exponentialRampToValueAtTime(gainAmt, now + 0.012);
       g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-      osc.connect(flt); flt.connect(g); g.connect(masterGain);
-      osc.start(now); osc.stop(now + dur + 0.02);
+      osc.connect(flt); flt.connect(g); g.connect(compNode);
+      osc.start(now); osc.stop(now + dur + 0.025);
     }
-    function playKick() {
+    function playKick(heavy = false) {
       const now = audioCtx.currentTime;
       const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
-      osc.frequency.setValueAtTime(145, now);
-      osc.frequency.exponentialRampToValueAtTime(38, now + 0.13);
-      g.gain.setValueAtTime(0.45, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-      osc.connect(g); g.connect(masterGain); osc.start(now); osc.stop(now + 0.18);
+      osc.frequency.setValueAtTime(heavy ? 160 : 145, now);
+      osc.frequency.exponentialRampToValueAtTime(36, now + 0.15);
+      g.gain.setValueAtTime(heavy ? 0.78 : 0.62, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.20);
+      osc.connect(g); g.connect(compNode); osc.start(now); osc.stop(now + 0.22);
       beatPulse = 1.0;
     }
-    function playSnare() {
+    function playSnare(punchy = false) {
+      if (!noiseBuf) return;
       const now = audioCtx.currentTime;
-      const len = Math.floor(audioCtx.sampleRate * 0.085);
-      const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
-      const data = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-      const src = audioCtx.createBufferSource(); src.buffer = buf;
-      const flt = audioCtx.createBiquadFilter(); flt.type = "highpass"; flt.frequency.value = 1100;
-      const g = audioCtx.createGain(); g.gain.setValueAtTime(0.17, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
-      src.connect(flt); flt.connect(g); g.connect(masterGain); src.start(now);
+      const src = audioCtx.createBufferSource(); src.buffer = noiseBuf;
+      const flt = audioCtx.createBiquadFilter(); flt.type = "bandpass"; flt.frequency.value = punchy ? 1700 : 1350;
+      const g = audioCtx.createGain(); g.gain.setValueAtTime(punchy ? 0.34 : 0.24, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      src.connect(flt); flt.connect(g); g.connect(compNode); src.start(now); src.stop(now + 0.12);
+      // Body tone
+      playNote(punchy ? 190 : 165, 0.07, "triangle", punchy ? 0.22 : 0.12, 800);
+    }
+    function playHat(open = false) {
+      if (!noiseBuf) return;
+      const now = audioCtx.currentTime;
+      const src = audioCtx.createBufferSource(); src.buffer = noiseBuf;
+      const flt = audioCtx.createBiquadFilter(); flt.type = "highpass"; flt.frequency.value = 6500;
+      const g = audioCtx.createGain(); g.gain.setValueAtTime(open ? 0.095 : 0.06, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + (open ? 0.09 : 0.032));
+      src.connect(flt); flt.connect(g); g.connect(compNode); src.start(now); src.stop(now + 0.1);
     }
     function playSfx(kind) {
-      if (!sfxOn) return;
-      ensureAudio();
+      if (!sfxOn || !ensureAudio()) return;
       const now = audioCtx.currentTime;
       const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
       if (kind === "jump") {
         osc.type = "square"; osc.frequency.setValueAtTime(220, now);
         osc.frequency.exponentialRampToValueAtTime(640, now + 0.1);
-        g.gain.setValueAtTime(0.09, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        g.gain.setValueAtTime(0.11, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
       } else if (kind === "coin") {
         osc.type = "triangle"; osc.frequency.setValueAtTime(740, now);
         osc.frequency.setValueAtTime(1046, now + 0.055);
-        g.gain.setValueAtTime(0.13, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        g.gain.setValueAtTime(0.16, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
       } else {
         osc.type = "sawtooth"; osc.frequency.setValueAtTime(200, now);
         osc.frequency.exponentialRampToValueAtTime(55, now + 0.25);
-        g.gain.setValueAtTime(0.16, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.27);
+        g.gain.setValueAtTime(0.18, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.27);
       }
-      osc.connect(g); g.connect(masterGain); osc.start(now); osc.stop(now + 0.3);
+      osc.connect(g); g.connect(compNode); osc.start(now); osc.stop(now + 0.3);
     }
     function tickSequencer() {
-      const tr = TRACKS[currentTrack], stepDur = (60 / tr.bpm) / 2, i = step % 16;
+      if (!isPlaying) return;
+      const tr = TRACKS[currentTrack], baseStepMs = ((60 / tr.bpm) / 2) * 1000, i = step % 16;
       const ci = Math.floor(i / 4) % tr.chords.length;
-      if (i % 4 === 0) playKick();
-      if (i % 4 === 2 && tr.mode !== "lofi") playSnare();
-      if (tr.mode === "lofi" && (i === 4 || i === 12)) playSnare();
-      if (i % 4 === 0) {
-        tr.chords[ci].forEach(f => playNote(f, stepDur * 3.8, tr.mode === "chip" ? "square" : "triangle", tr.mode === "chip" ? 0.04 : 0.07, tr.mode === "lofi" ? 780 : 1800));
+      const stepDur = baseStepMs / 1000;
+
+      if (tr.mode === "boombap") {
+        // Classic dusty boom-bap groove with swung hats
+        if (i === 0 || i === 5 || i === 8 || i === 11) playKick(true);
+        if (i === 4 || i === 12) playSnare(true);
+        playHat(i === 14);
+        if (i % 4 === 0) tr.chords[ci].forEach(f => playNote(f, stepDur * 3.5, "triangle", 0.10, 1450));
+        if (tr.bass[i]) playNote(tr.bass[i], stepDur * 1.15, "sawtooth", 0.28, 360);
+        if (tr.lead[i]) playNote(tr.lead[i], stepDur * 0.72, "sawtooth", 0.15, 2200);
+      } else {
+        if (i % 4 === 0) playKick(false);
+        if (i % 4 === 2 && tr.mode !== "lofi") playSnare(false);
+        if (tr.mode === "lofi" && (i === 4 || i === 12)) playSnare(false);
+        if (i % 2 === 1) playHat(false);
+        if (i % 4 === 0) tr.chords[ci].forEach(f => playNote(f, stepDur * 3.8, tr.mode === "chip" ? "square" : "triangle", tr.mode === "chip" ? 0.055 : 0.10, tr.mode === "lofi" ? 1100 : 2000));
+        if (tr.bass[i]) playNote(tr.bass[i], stepDur * 0.9, tr.mode === "synth" ? "sawtooth" : "triangle", 0.28, tr.mode === "synth" ? 640 : 460);
+        if (tr.lead[i]) playNote(tr.lead[i], stepDur * 0.85, tr.mode === "chip" ? "square" : (tr.mode === "synth" ? "sawtooth" : "sine"), tr.mode === "chip" ? 0.08 : 0.14, tr.mode === "lofi" ? 1500 : 2800);
       }
-      if (tr.bass[i]) playNote(tr.bass[i], stepDur * 0.9, tr.mode === "synth" ? "sawtooth" : "triangle", 0.2, tr.mode === "synth" ? 560 : 420);
-      if (tr.lead[i]) playNote(tr.lead[i], stepDur * 0.85, tr.mode === "chip" ? "square" : (tr.mode === "synth" ? "sawtooth" : "sine"), tr.mode === "chip" ? 0.06 : 0.09, tr.mode === "lofi" ? 1300 : 2500);
+
+      // Subtle hip-hop swing on odd steps for boombap & lofi
+      const swing = (tr.mode === "boombap" || tr.mode === "lofi") ? (i % 2 === 0 ? 1.12 : 0.88) : 1.0;
       step++;
-      timerId = setTimeout(tickSequencer, stepDur * 1000);
+      timerId = setTimeout(tickSequencer, baseStepMs * swing);
     }
     function startMusic() {
-      ensureAudio(); isPlaying = true;
-      playBtn.textContent = "■ PARAR MÚSICA"; playBtn.classList.add("active");
+      if (!ensureAudio()) return;
+      isPlaying = true;
+      playBtn.textContent = "■ PARAR BEAT"; playBtn.classList.add("active");
+      audioStateLabel.textContent = "AUDIO_ENGINE: TOCANDO AO VIVO ✓";
+      audioStateLabel.style.color = "#34d399";
       boomboxWrap.classList.add("playing");
       clearTimeout(timerId); tickSequencer();
     }
     function stopMusic() {
       isPlaying = false; clearTimeout(timerId);
-      playBtn.textContent = "▶ TOCAR MÚSICA"; playBtn.classList.remove("active");
+      playBtn.textContent = "▶ TOCAR BEAT AGORA"; playBtn.classList.remove("active");
+      audioStateLabel.textContent = "AUDIO_ENGINE: PAUSADO";
+      audioStateLabel.style.color = "#94a3b8";
       boomboxWrap.classList.remove("playing");
     }
+    boomboxWrap.style.cursor = "pointer";
+    boomboxWrap.title = "Clique no boombox para ligar/desligar o beat!";
+    boomboxWrap.addEventListener("click", () => isPlaying ? stopMusic() : startMusic());
     playBtn.addEventListener("click", () => isPlaying ? stopMusic() : startMusic());
     document.getElementById("muteSfxBtn").addEventListener("click", (e) => {
       sfxOn = !sfxOn; e.target.textContent = sfxOn ? "🔊 SFX: ON" : "🔇 SFX: OFF";
     });
     volSlider.addEventListener("input", () => {
       const v = parseFloat(volSlider.value); volPct.textContent = Math.round(v * 100) + "%";
-      if (masterGain) masterGain.gain.value = v;
+      if (masterGain) masterGain.gain.value = v * 1.15;
     });
     document.querySelectorAll(".track-btn").forEach(btn => {
       btn.addEventListener("click", () => {
