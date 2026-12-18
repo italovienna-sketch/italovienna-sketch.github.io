@@ -157,9 +157,16 @@
     .vol-row { display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: var(--muted); }
     input[type="range"] { flex: 1; accent-color: var(--cyan); cursor: pointer; }
 
-    /* Spotify tab */
-    #spotifyPanel { display: none; flex-direction: column; gap: 12px; }
-    #spotifyPanel.show { display: flex; }
+    /* Spotify & YouTube tabs */
+    #spotifyPanel, #youtubePanel { display: none; flex-direction: column; gap: 12px; }
+    #spotifyPanel.show, #youtubePanel.show { display: flex; }
+    .btn.red { border-color: rgba(251, 113, 133, 0.55); color: #fda4af; }
+    .btn.red.active { background: rgba(239, 68, 68, 0.2); color: #ffe4e6; border-color: #f87171; }
+    .yt-wrap {
+      position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 300px;
+      border-radius: 10px; overflow: hidden; border: 1px solid #1e3a5f; background: #070d18;
+    }
+    .yt-wrap iframe { width: 100%; height: 100%; border: 0; }
     .sp-custom { display: flex; gap: 8px; flex-wrap: wrap; }
     .sp-custom input {
       flex: 1; min-width: 220px; padding: 8px 11px; border-radius: 7px;
@@ -229,8 +236,9 @@
       <div class="section-head">
         <div class="section-tag mono"><span class="dot"></span> SOUND_DECK // ESCOLHA SUA VIBE</div>
         <div class="tabs">
-          <button class="btn active" id="tabSynth">🎹 Synth Live (Offline)</button>
-          <button class="btn green" id="tabSpotify">🎧 Spotify Playlist</button>
+          <button class="btn active" id="tabSynth">🎹 Synth Live</button>
+          <button class="btn red" id="tabYoutube">▶ YouTube (MF DOOM)</button>
+          <button class="btn green" id="tabSpotify">🎧 Spotify</button>
         </div>
       </div>
 
@@ -277,6 +285,25 @@
             <input id="volSlider" type="range" min="0" max="1" step="0.02" value="0.52" />
             <span id="volPct">52%</span>
           </div>
+        </div>
+      </div>
+
+      <div id="youtubePanel">
+        <p style="font-size:12.5px;color:#cbd5e1;">
+          <strong>MF DOOM — Rapp Snitch Knishes (feat. Mr. Fantastik)</strong> via embed oficial do YouTube (ou cole qualquer outro link abaixo!):
+        </p>
+        <div class="yt-wrap">
+          <iframe
+            id="ytFrame"
+            src="https://www.youtube-nocookie.com/embed/dERcdvcXuE0?rel=0&modestbranding=1"
+            title="MF DOOM - Rapp Snitch Knishes (feat. Mr. Fantastik)"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowfullscreen loading="lazy">
+          </iframe>
+        </div>
+        <div class="sp-custom">
+          <input id="ytInput" type="text" placeholder="Cole outro link do YouTube (watch?v=... ou youtu.be/...)" />
+          <button class="btn red" id="ytLoadBtn">Carregar Vídeo</button>
         </div>
       </div>
 
@@ -408,20 +435,49 @@
       e.target.textContent = document.body.classList.contains("crt") ? "▣ CRT: ON" : "▣ CRT: OFF";
     });
 
-    // Tabs: Synth Live vs Spotify Embed
+    // Tabs: Synth Live vs YouTube vs Spotify Embed
     const tabSynth = document.getElementById("tabSynth");
+    const tabYoutube = document.getElementById("tabYoutube");
     const tabSpotify = document.getElementById("tabSpotify");
     const synthPanel = document.getElementById("synthPanel");
+    const youtubePanel = document.getElementById("youtubePanel");
     const spotifyPanel = document.getElementById("spotifyPanel");
 
-    tabSynth.addEventListener("click", () => {
-      tabSynth.classList.add("active"); tabSpotify.classList.remove("active");
-      synthPanel.style.display = "grid"; spotifyPanel.classList.remove("show");
-    });
-    tabSpotify.addEventListener("click", () => {
-      stopMusic();
-      tabSpotify.classList.add("active"); tabSynth.classList.remove("active");
-      synthPanel.style.display = "none"; spotifyPanel.classList.add("show");
+    function showDeckTab(which) {
+      [tabSynth, tabYoutube, tabSpotify].forEach(b => b.classList.remove("active"));
+      youtubePanel.classList.remove("show");
+      spotifyPanel.classList.remove("show");
+      if (which === "synth") {
+        tabSynth.classList.add("active");
+        synthPanel.style.display = "grid";
+      } else if (which === "youtube") {
+        stopMusic();
+        tabYoutube.classList.add("active");
+        synthPanel.style.display = "none";
+        youtubePanel.classList.add("show");
+      } else {
+        stopMusic();
+        tabSpotify.classList.add("active");
+        synthPanel.style.display = "none";
+        spotifyPanel.classList.add("show");
+      }
+    }
+    tabSynth.addEventListener("click", () => showDeckTab("synth"));
+    tabYoutube.addEventListener("click", () => showDeckTab("youtube"));
+    tabSpotify.addEventListener("click", () => showDeckTab("spotify"));
+
+    // Allow deep-link ?tab=youtube or ?tab=spotify
+    const initTab = new URLSearchParams(window.location.search).get("tab");
+    if (initTab === "youtube" || initTab === "spotify") showDeckTab(initTab);
+
+    document.getElementById("ytLoadBtn").addEventListener("click", () => {
+      const raw = document.getElementById("ytInput").value.trim();
+      const m = raw.match(/(?:v=|youtu\.be\/|embed\/)([A-Za-z0-9_-]{11})/);
+      if (m) {
+        document.getElementById("ytFrame").src = `https://www.youtube-nocookie.com/embed/${m[1]}?rel=0&modestbranding=1`;
+      } else {
+        alert("Cole um link válido do YouTube.");
+      }
     });
 
     document.getElementById("spLoadBtn").addEventListener("click", () => {
